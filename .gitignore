@@ -1,0 +1,41 @@
+# Local reader inputs and tools
+/app-v2/
+/apk-decoded/
+/test-app/
+/tools/
+/inputs/
+/private/
+/dist/
+/v2/build/
+/verification/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Books, screenshots, binaries, and generated packages
+*.vbk
+*.pdf
+*.epub
+*.png
+*.jpg
+*.jpeg
+*.apk
+*.apks
+*.aab
+*.idsig
+*.so
+*.dex
+*.class
+*.jar
+*.zip
+
+# Signing material and local account configuration
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+*.local
