@@ -1,50 +1,62 @@
 # Bookshelf Export
 
-Personal Android companion build with **Download PDF** and **Download EPUB** buttons on library cards and inside the reader. Exports are saved to **Downloads / Bookshelf Export**. Keep the reader open until export completes.
+I had my textbooks downloaded in Bookshelf on my tablet and wanted to have them on my laptop too. This is a separate version of the app with a second download button that saves each book in its original format, either PDF or EPUB.
 
-This repository contains the Java exporter, ARM64 native adapter, APK patch/build script, regression checks, and EPUB verification script. Reader inputs, downloaded books, account state, signing keys, generated APKs, and development screenshots stay in local ignored directories.
+Open **My Library** and tap **Download PDF** or **Download EPUB**. There's also a download button inside the reader. Keep the book open while it exports. The file ends up in **Downloads / Bookshelf Export**.
 
-## Compatibility
+The repo has the export code, build script, and checks. Local build inputs and generated files are covered by `.gitignore`.
 
-The tested reader is Bookshelf Android **11.4.2**, version code **34437**, on an ARM64 Samsung S11. The clone package is `local.yul.bookshelfexport` and requires Android 10 or later. The working APK uses Android's debuggable application flag. PDF offsets are pinned to LearnKit SHA-256 `42e88d304823c743115374463e0a4cdd8965c4adba037a458e0307452cb748ff`.
+## What I've tested
 
-Supported input kinds are `pdfbook` and `epubbook`. EPUB export uses the original OPF when available. Its fallback rebuilds package metadata and navigation from NCX plus linked publication resources. Other input kinds produce an unsupported-format message. See [VERIFICATION.md](VERIFICATION.md) for the tested books and remaining limitations.
+I tested this on my Samsung S11 with Bookshelf **11.4.2**, version code **34437**. General Chemistry and its student solutions manual export as PDFs. Calculus exports as EPUB, keeping its MathML, images, and fonts.
 
-## Local build inputs
+For Calculus, the reader didn't expose the original OPF, so the app rebuilds the EPUB package from the NCX and linked files. The chapter bodies match the original bytes. There's one table-of-contents ordering warning. More detail is in [VERIFICATION.md](VERIFICATION.md).
 
-Supply a locally obtained copy of the tested reader APK and its ARM64 split. Merge the splits with APKEditor 1.4.9 if necessary, then decode the merged APK using apktool 3.0.3 into `app-v2/`.
+This is still a personal debug build. It needs Android 10 or later on ARM64. The app package is `local.yul.bookshelfexport`, and the native PDF code expects this exact LearnKit binary.
+
+```text
+42e88d304823c743115374463e0a4cdd8965c4adba037a458e0307452cb748ff
+```
+
+The supported book kinds are `pdfbook` and `epubbook`. Other kinds get an unsupported-format message. Other books and reader versions still need testing.
+
+## Building it
+
+Start with a local copy of Bookshelf 11.4.2 and its ARM64 split. Merge the splits with APKEditor 1.4.9 if needed, then decode the merged APK with apktool 3.0.3.
 
 ```sh
 java -jar tools/apktool_3.0.3.jar d bookshelf-merged.apk -o app-v2
 ```
 
-The decoded directory must include the ARM64 native libraries, the original resources, and the `smali_classes2/com/vitalsource/` reader classes. The build script applies the package, callback, lifecycle, and export-button patches.
+The decoded folder needs the original resources, ARM64 libraries, and `smali_classes2/com/vitalsource/` classes. The build script adds the export buttons and reader hooks, changes the package name, and handles the sign-in callback for the separate app.
 
-Provide Java, clang with AArch64 support, lld, zip, Android API 36's `android.jar`, ECJ, and Android build tools containing `aapt2`, `d8`, `zipalign`, and `lib/apksigner.jar`. Put ARM64 Android `libc.so` and `libdl.so` link inputs in `tools/android-libs/`, or set `ANDROID_NATIVE_LIBS` to their directory. The tested inputs were copied from the tablet's Android runtime.
+You'll need Java, clang with AArch64 support, lld, zip, ECJ, Android API 36's `android.jar`, and Android build tools with `aapt2`, `d8`, `zipalign`, and `lib/apksigner.jar`.
 
-The following environment variables override local paths.
+The native helper also links against ARM64 Android copies of `libc.so` and `libdl.so`. I used the tablet's runtime libraries. Put them in `tools/android-libs/`, or set `ANDROID_NATIVE_LIBS` to their folder.
 
-| Variable | Input |
+These variables let you point the build at your local files.
+
+| Variable | What it points to |
 | --- | --- |
-| `BOOKSHELF_DECODED_APP` | Decoded reader directory, default `app-v2/` |
-| `ANDROID_BUILD_TOOLS` | Android build-tools directory |
+| `BOOKSHELF_DECODED_APP` | Decoded app folder, default `app-v2/` |
+| `ANDROID_BUILD_TOOLS` | Android build-tools folder |
 | `ANDROID_JAR` | API 36 `android.jar` |
 | `ECJ_JAR` | Eclipse compiler JAR |
 | `APKTOOL_JAR` | apktool JAR, default `tools/apktool_3.0.3.jar` |
-| `ANDROID_NATIVE_LIBS` | ARM64 Android libc/libdl directory |
-| `BOOKSHELF_SIGNING_KEY` | Existing signing keystore, default `v2/development.keystore` |
+| `ANDROID_NATIVE_LIBS` | ARM64 Android libc/libdl folder |
+| `BOOKSHELF_SIGNING_KEY` | Signing keystore, default `v2/development.keystore` |
 
-The original laptop SDK paths remain fallbacks for `ANDROID_BUILD_TOOLS`, `ANDROID_JAR`, and `ECJ_JAR`. Set these explicitly on another machine.
+The script has fallback SDK paths from my laptop. Set `ANDROID_BUILD_TOOLS`, `ANDROID_JAR`, and `ECJ_JAR` explicitly if you're building somewhere else.
 
 ```sh
 python3 v2/build.py
 ```
 
-The signed APK is written to `dist/bookshelf-export.apk`. Preserve the existing signing keystore locally to install compatible updates over the already installed app. A fresh key creates a different signing identity. The local development signing alias is `bookshelf-export`, with password `local-export-only`.
+The APK is written to `dist/bookshelf-export.apk`. Keep the original signing keystore locally if you want to install updates over the existing app. A new key gives it a different signing identity. The development signing alias is `bookshelf-export` and the password is `local-export-only`.
 
-## Regression checks
+## Running the checks
 
-The PDF checks exercise cached input associations, reopening a reader, switching books, recording books read without exporting, already-loaded inputs, and ambiguous input rejection. After building the Java classes, run them with ECJ and Java.
+There are seven PDF session checks for things like switching books, reopening the reader, and dealing with cached PDFs. After building the Java classes, run them with ECJ and Java.
 
 ```sh
 java -jar "$ECJ_JAR" -1.8 -proc:none -nowarn \
@@ -55,15 +67,19 @@ java -cp "v2/build/session-tests:v2/build/classes:$ANDROID_JAR" \
   local.yul.bookshelfexport.PdfSessionsTest
 ```
 
-Verify a local EPUB with the standard-library Python checker.
+To check an exported EPUB locally, run the Python script.
 
 ```sh
 mkdir -p verification
 python3 v2/verify_epub.py /path/to/book.epub
 ```
 
-## Implementation
+## Where the code is
 
-`v2/build.py` patches the locally decoded reader and packages the helper classes and native adapter. `ExportController` manages reader lifecycle events, loading waits, progress, cancellation, and MediaStore publication. `PdfSessions` associates PDF inputs with book identifiers as the reader opens and pauses. `native/export.c` finds the pinned input descriptors and reads the SDK's bounded PDF stream. `EpubExporter` discovers the local publication package, while `EpubRebuilder` collects NCX-linked resources and rebuilds the EPUB when OPF is unavailable.
+- `v2/build.py` patches the decoded reader and builds the APK.
+- `ExportController` handles the buttons, loading waits, progress, cancellation, and saving to Downloads.
+- `PdfSessions` tracks which PDF input belongs to which book as the reader opens and pauses.
+- `native/export.c` reads the PDF through the pinned SDK stream adapter.
+- `EpubExporter` looks for the local EPUB package. `EpubRebuilder` collects the NCX-linked files and rebuilds the package when the OPF is unavailable.
 
-`v2/native/include/jni.h` is an Android Open Source Project header under Apache License 2.0. Its copyright and license notice are preserved, and the license is included under `LICENSES/`.
+The JNI header at `v2/native/include/jni.h` comes from the Android Open Source Project. Its Apache 2.0 notice is preserved, and the license is in `LICENSES/`.
